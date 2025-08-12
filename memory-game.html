@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Memory Game with Touch Gestures</title>
+<style>
+  /* ... (keep all previous CSS unchanged, plus add tap feedback) */
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #222;
+    color: #eee;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 15px;
+  }
+  h1 {
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  #level-select {
+    margin-bottom: 15px;
+    font-size: 16px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: none;
+    max-width: 300px;
+    width: 100%;
+  }
+  #game {
+    display: grid;
+    grid-gap: 12px;
+    margin-top: 20px;
+    max-width: 100%;
+    justify-content: center;
+  }
+  .card {
+    background: #444;
+    border-radius: 12px;
+    cursor: pointer;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.5s;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+    user-select: none;
+  }
+  .card.tap-feedback {
+    animation: tapScale 0.15s ease forwards;
+  }
+  .card.flip {
+    transform: rotateY(180deg) scale(1.05);
+    cursor: default;
+    animation: pop 0.3s ease forwards;
+  }
+  .card.matched {
+    cursor: default;
+    box-shadow: 0 0 15px 5px #4caf50;
+    animation: glow 1.5s ease-in-out infinite alternate;
+  }
+  .front, .back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    backface-visibility: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 2.5rem;
+    user-select: none;
+  }
+  .front {
+    background: #4caf50;
+    color: white;
+    transform: rotateY(180deg);
+  }
+  .back {
+    background: #666;
+    color: #ddd;
+  }
+  #stats {
+    margin-top: 20px;
+    font-size: 18px;
+    max-width: 300px;
+    width: 100%;
+    text-align: center;
+  }
+  #timer {
+    margin-top: 10px;
+    font-size: 18px;
+    max-width: 300px;
+    width: 100%;
+    text-align: center;
+  }
+  #restart-btn {
+    margin-top: 15px;
+    padding: 12px 20px;
+    font-size: 16px;
+    border: none;
+    border-radius: 8px;
+    background: #0b93f6;
+    color: white;
+    cursor: pointer;
+    transition: transform 0.3s ease;
+    max-width: 300px;
+    width: 100%;
+  }
+  #restart-btn:hover {
+    background: #0764c6;
+    animation: pulse 1.2s infinite;
+    transform: scale(1.05);
+  }
+
+  /* Animations */
+  @keyframes pop {
+    0% {
+      transform: rotateY(180deg) scale(1);
+    }
+    100% {
+      transform: rotateY(180deg) scale(1.05);
+    }
+  }
+  @keyframes glow {
+    0% {
+      box-shadow: 0 0 15px 3px #4caf50;
+    }
+    100% {
+      box-shadow: 0 0 25px 8px #81c784;
+    }
+  }
+  @keyframes pulse {
+    0%, 100% {
+      transform: scale(1.05);
+      box-shadow: 0 0 15px #0b93f6;
+    }
+    50% {
+      transform: scale(1);
+      box-shadow: 0 0 5px #0b93f6;
+    }
+  }
+  @keyframes tapScale {
+    0% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(0.9);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  /* Responsive grid & card sizing */
+  @media (max-width: 480px) {
+    #game.easy {
+      grid-template-columns: repeat(2, 80px);
+    }
+    #game.medium {
+      grid-template-columns: repeat(3, 80px);
+    }
+    #game.hard {
+      grid-template-columns: repeat(4, 70px);
+    }
+    .card {
+      font-size: 1.8rem;
+    }
+  }
+  @media (min-width: 481px) and (max-width: 768px) {
+    #game.easy {
+      grid-template-columns: repeat(4, 90px);
+    }
+    #game.medium {
+      grid-template-columns: repeat(4, 90px);
+    }
+    #game.hard {
+      grid-template-columns: repeat(5, 80px);
+    }
+    .card {
+      font-size: 2.2rem;
+    }
+  }
+</style>
+</head>
+<body>
+
+<h1>Memory Game with Timer, Sounds & Touch Gestures</h1>
+
+<label for="level-select">Select Level:</label>
+<select id="level-select" aria-label="Select difficulty level">
+  <option value="easy">Easy (4 pairs)</option>
+  <option value="medium" selected>Medium (8 pairs)</option>
+  <option value="hard">Hard (12 pairs)</option>
+</select>
+
+<div id="game" class="medium"></div>
+
+<div id="stats">
+  Moves: <span id="moves">0</span> | Matches: <span id="matches">0</span>/<span id="total-pairs">8</span>
+</div>
+
+<div id="timer">
+  Time: <span id="minutes">00</span>:<span id="seconds">00</span>
+</div>
+
+<button id="restart-btn">Restart Game</button>
+
+<!-- Audio elements for sounds -->
+<audio id="flip-sound" src="https://freesound.org/data/previews/342/342756_3248244-lq.mp3" preload="auto"></audio>
+<audio id="match-sound" src="https://freesound.org/data/previews/353/353270_5121236-lq.mp3" preload="auto"></audio>
+<audio id="nomatch-sound" src="https://freesound.org/data/previews/109/109662_945474-lq.mp3" preload="auto"></audio>
+
+<script>
+  const symbolPools = {
+    easy: ['🍎', '🍌', '🍇', '🍉'],
+    medium: ['🍎', '🍌', '🍇', '🍉', '🥝', '🍒', '🍍', '🥥'],
+    hard: ['🍎', '🍌', '🍇', '🍉', '🥝', '🍒', '🍍', '🥥', '🍑', '🍓', '🥭', '🍋']
+  };
+
+  let firstCard = null;
+  let secondCard = null;
+  let lockBoard = false;
+  let moves = 0;
+  let matches = 0;
+  let totalPairs = 8;
+
+  const game = document.getElementById('game');
+  const movesSpan = document.getElementById('moves');
+  const matchesSpan = document.getElementById('matches');
+  const totalPairsSpan = document.getElementById('total-pairs');
+  const restartBtn = document.getElementById('restart-btn');
+  const levelSelect = document.getElementById('level-select');
+
+  const timerMinutes = document.getElementById('minutes');
+  const timerSeconds = document.getElementById('seconds');
+
+  const flipSound = document.getElementById('flip-sound');
+  const matchSound = document.getElementById('match-sound');
+  const noMatchSound = document.getElementById('nomatch-sound');
+
+  let timerInterval = null;
+  let timeElapsed = 0;
+
+  function shuffle(array) {
+    for (let i = array.length -1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i+1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+  }
+
+  function createCard(symbol, sizePx) {
+    const card = document.createElement('div');
+    card.classList.add('card');
+    card.dataset.symbol = symbol;
+    card.style.width = sizePx + 'px';
+    card.style.height = sizePx + 'px';
+
+    const front = document.createElement('div');
+    front.classList.add('front');
+    front.textContent = symbol;
+
+    const back = document.createElement('div');
+    back.classList.add('back');
+    back.textContent = '❓';
+
+    card.appendChild(front);
+    card.appendChild(back);
+
+    function handleFlip() {
+      if (lockBoard) return;
+      if (card === firstCard) return;
+      if (card.classList.contains('matched')) return;
+
+      card.classList.add('flip');
+      playSound(flipSound);
+
+      if (!firstCard) {
+        firstCard = card;
+        return;
+      }
+
+      secondCard = card;
+      moves++;
+      movesSpan.textContent = moves;
+
+      checkForMatch();
+    }
+
+    card.addEventListener('click', handleFlip);
+
+    // Touch feedback: scale down quickly on touchstart and back on touchend
+    card.addEventListener('touchstart', (e) => {
+      card.classList.add('tap-feedback');
+    }, {passive: true});
+
+    card.addEventListener('touchend', (e) => {
+      card.classList.remove('tap-feedback');
+      // Trigger flip on touchend for better UX
+      handleFlip();
+    }, {passive: true});
+
+    return card;
+  }
+
+  function checkForMatch() {
+    const isMatch = firstCard.dataset.symbol === secondCard.dataset.symbol;
+
+    if (isMatch) {
+      firstCard.classList.add('matched');
+      secondCard.classList.add('matched');
+      matches++;
+      matchesSpan.textContent = matches;
+      playSound(matchSound);
+
+      resetBoard();
+
+      if (matches === totalPairs) {
+        clearInterval(timerInterval);
+        setTimeout(() => {
+          alert(`🎉 Congrats! You completed the game in ${moves} moves and ${formatTime(timeElapsed)}.`);
+        }, 300);
+      }
+    } else {
+      lockBoard = true;
+      playSound(noMatchSound);
+      setTimeout(() => {
+        firstCard.classList.remove('flip');
+        secondCard.classList.remove('flip');
+        resetBoard();
+      }, 1000);
+    }
+  }
+
+  function resetBoard() {
+    [firstCard, secondCard] = [null, null];
+    lockBoard = false;
+  }
+
+  function startTimer() {
+    clearInterval(timerInterval);
+    timeElapsed = 0;
+    updateTimerDisplay();
+    timerInterval = setInterval(() => {
+      timeElapsed++;
+      updateTimerDisplay();
+    }, 1000);
+  }
+
+  function updateTimerDisplay() {
+    let mins = Math.floor(timeElapsed / 60);
+    let secs = timeElapsed % 60;
+    timerMinutes.textContent = mins.toString().padStart(2, '0');
+    timerSeconds.textContent = secs.toString().padStart(2, '0');
+  }
+
+  function formatTime(seconds) {
+    let mins = Math.floor(seconds / 60);
+    let secs = seconds % 60;
+    return `${mins}m ${secs}s`;
+  }
+
+  function playSound(sound) {
+    sound.currentTime = 0;
+    sound.play().catch(() => {});
+  }
+
+  function initGame() {
+    moves = 0;
+    matches = 0;
+    movesSpan.textContent = moves;
+    matchesSpan.textContent = matches;
+
+    const level = levelSelect.value;
+    const symbols = symbolPools[level];
+    totalPairs = symbols.length;
+    totalPairsSpan.textContent = totalPairs;
+
+    game.innerHTML = '';
+
+    game.classList.remove('easy', 'medium', 'hard');
+    game.classList.add(level);
+
+    let cols, cardSize;
+    if (level === 'easy') {
+      cols = 4;
+      cardSize = 100;
+    } else if (level === 'medium') {
+      cols = 4;
+      cardSize = 100;
+    } else {
+      cols = 6;
+      cardSize = 80;
+    }
+    if (window.innerWidth > 768) {
+      game.style.gridTemplateColumns = `repeat(${cols}, ${cardSize}px)`;
+    } else {
+      game.style.gridTemplateColumns = '';
+    }
+
+    const doubledSymbols = [...symbols, ...symbols];
+    shuffle(doubledSymbols);
+
+    doubledSymbols.forEach(symbol => {
+      const card = createCard(symbol, cardSize);
+      game.appendChild(card);
+    });
+
+    resetBoard();
+    startTimer();
+  }
+
+  restartBtn.addEventListener('click', initGame);
+  levelSelect.addEventListener('change', initGame);
+
+  window.addEventListener('resize', () => {
+    const level = levelSelect.value;
+    let cols, cardSize;
+    if (level === 'easy') {
+      cols = 4;
+      cardSize = 100;
+    } else if (level === 'medium') {
+      cols = 4;
+      cardSize = 100;
+    } else {
+      cols = 6;
+      cardSize = 80;
+    }
+    if (window.innerWidth > 768) {
+      game.style.gridTemplateColumns = `repeat(${cols}, ${cardSize}px)`;
+    } else {
+      game.style.gridTemplateColumns = '';
+    }
+  });
+
+  initGame();
+</script>
+
+</body>
+</html>
